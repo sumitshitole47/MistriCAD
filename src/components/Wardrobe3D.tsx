@@ -31,6 +31,8 @@ export interface Wardrobe3DProps {
   parts3D: Part3D[];
   finish?: FinishId;
   onSelectPart?: (part: Part3D | null) => void;
+  selectedPartId?: string | null;
+  toggleOpenSignal?: number;
 }
 
 const MM_TO_M = 0.001;
@@ -403,6 +405,7 @@ interface SceneHandles {
   gridMajor: THREE.GridHelper;
   gridMinor: THREE.GridHelper;
   outlineMat: THREE.LineBasicMaterial;
+  selectedOutlineMat: THREE.LineBasicMaterial;
   dimLineMat: THREE.LineBasicMaterial;
   disposables: {
     geometries: THREE.BufferGeometry[];
@@ -604,10 +607,13 @@ export function Wardrobe3D({
   parts3D,
   finish = 'warm-oak',
   onSelectPart,
+  selectedPartId = null,
+  toggleOpenSignal,
 }: Wardrobe3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<SceneHandles | null>(null);
   const onSelectPartRef = useRef(onSelectPart);
+  const lastToggleSignalRef = useRef(toggleOpenSignal);
   const hasFramedRef = useRef(false);
   const lastSizeRef = useRef<string>('');
 
@@ -666,6 +672,13 @@ export function Wardrobe3D({
       return next;
     });
   }, []);
+
+  useEffect(() => {
+    if (toggleOpenSignal === lastToggleSignalRef.current) return;
+    lastToggleSignalRef.current = toggleOpenSignal;
+    if (toggleOpenSignal === undefined) return;
+    handleToggleAllOpen();
+  }, [toggleOpenSignal, handleToggleAllOpen]);
 
   const handleCameraPreset = useCallback(
     (preset: CameraPreset) => {
@@ -801,6 +814,10 @@ export function Wardrobe3D({
       transparent: true,
       opacity: 0.42,
     });
+    const selectedOutlineMat = new THREE.LineBasicMaterial({
+      color: '#0f6b6e',
+      transparent: false,
+    });
     const dimLineMat = new THREE.LineBasicMaterial({
       color: '#57534e',
       transparent: true,
@@ -824,6 +841,7 @@ export function Wardrobe3D({
       gridMajor,
       gridMinor,
       outlineMat,
+      selectedOutlineMat,
       dimLineMat,
       disposables: {
         geometries: [],
@@ -1080,6 +1098,7 @@ export function Wardrobe3D({
       gridMajor.geometry.dispose();
       for (const m of majorMats) m.dispose();
       outlineMat.dispose();
+      selectedOutlineMat.dispose();
       dimLineMat.dispose();
 
       envTarget.dispose();
@@ -1413,6 +1432,21 @@ export function Wardrobe3D({
     if (!handles) return;
     applyViewMode(handles, viewMode, showOutlines);
   }, [viewMode, showOutlines]);
+
+  // Highlight selected part outline without rebuilding geometry or resetting camera/doors
+  useEffect(() => {
+    const handles = sceneRef.current;
+    if (!handles) return;
+    const effectiveOutlines = viewMode === 'cad' ? true : showOutlines;
+    handles.wardrobeRoot.traverse((obj) => {
+      if (obj.name === 'outline' && obj instanceof THREE.LineSegments) {
+        const parentPart = obj.parent?.userData.part as Part3D | undefined;
+        const isSelected = Boolean(selectedPartId) && parentPart?.id === selectedPartId;
+        obj.material = isSelected ? handles.selectedOutlineMat : handles.outlineMat;
+        obj.visible = isSelected ? true : effectiveOutlines;
+      }
+    });
+  }, [selectedPartId, viewMode, showOutlines, spec, parts3D, finish]);
 
   const widthLabel = formatDimension(spec.widthMm);
   const heightLabel = formatDimension(spec.heightMm);

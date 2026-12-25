@@ -32,6 +32,7 @@ export interface ParsedSpecResult {
 }
 
 export interface SketchVoiceInputProps {
+  currentSpec?: WardrobeSpec;
   onSpecParsed: (result: ParsedSpecResult) => void;
 }
 
@@ -195,7 +196,7 @@ function getMicErrorMessage(error: unknown): string {
   return 'Could not start voice recording. Upload a sketch or type a text note instead.';
 }
 
-export function SketchVoiceInput({ onSpecParsed }: SketchVoiceInputProps) {
+export function SketchVoiceInput({ currentSpec, onSpecParsed }: SketchVoiceInputProps) {
   const fileInputId = useId();
   const noteInputId = useId();
   const dropHintId = useId();
@@ -585,7 +586,7 @@ export function SketchVoiceInput({ onSpecParsed }: SketchVoiceInputProps) {
     const controller = new AbortController();
     parseAbortRef.current = controller;
 
-    const payload: Record<string, string> = {};
+    const payload: Record<string, unknown> = {};
     if (image) {
       payload.imageBase64 = image.base64;
       payload.imageMimeType = image.mimeType;
@@ -596,6 +597,9 @@ export function SketchVoiceInput({ onSpecParsed }: SketchVoiceInputProps) {
     }
     if (trimmedNote.length > 0) {
       payload.textNote = trimmedNote;
+    }
+    if (currentSpec) {
+      payload.currentSpec = currentSpec;
     }
 
     try {
